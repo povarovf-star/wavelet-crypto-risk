@@ -4,142 +4,147 @@
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-6%20py%20%2F%205%20node-brightgreen)
 
-Исследовательский пайплайн для многомасштабного анализа корреляционного риска
-крипто-портфеля: собираем рыночные данные, строим панель лог-доходностей, затем
-переходим к wavelet coherence, фазам lead-lag и стрессовым VaR/ES.
+A research pipeline for multi-scale analysis of correlation risk in a crypto
+portfolio: we collect market data, build a panel of log-returns, then move to
+wavelet coherence, lead-lag phases, and stress VaR/ES.
 
-Коротко о сути. Меня интересовало, как связанность активов в крипто-портфеле
-меняется одновременно во времени и по горизонту инвестирования. Получается, что
-в кризис диверсификация ломается на всех горизонтах сразу. Из этого я собираю
-стресс-матрицу корреляций для риск-метрик: рост средней корреляции с 0.59 до
-0.89 сам по себе добавляет порядка +16% к дневному VaR портфеля даже без роста
-волатильностей.
+In short. I wanted to understand how the connectedness of assets in a crypto
+portfolio changes simultaneously across time and across investment horizon. It
+turns out that in a crisis diversification breaks down across all horizons at
+once. From this I build a stress correlation matrix for risk metrics: the rise
+in average correlation from 0.59 to 0.89 by itself adds about +16% to the
+portfolio's daily VaR even without any increase in volatility.
 
-![Вейвлет-когерентность BTC-ETH](figures/02_wtc_BTC_ETH.png)
+![BTC-ETH wavelet coherence](figures/02_wtc_BTC_ETH.png)
 
-*Главная карта: когерентность BTC↔ETH во времени (X) и по горизонтам (Y, дни).
-Чёрный контур - 95%-значимость против AR(1)-шума; штриховка - конус влияния;
-красные метки - стресс-эпизоды (COVID, Terra, 3AC, FTX, USDC/SVB). В кризисы
-значимая связанность накрывает все горизонты разом.*
+*The main map: coherence BTC↔ETH across time (X) and across horizons (Y, days).
+Black contour - 95% significance against AR(1) noise; hatching - cone of
+influence; red markers - stress episodes (COVID, Terra, 3AC, FTX, USDC/SVB). In
+crises, significant connectedness covers all horizons at once.*
 
-Воспроизведение одной командой (Фазы 0-4, из кэша - секунды):
+Reproduce in a single command (Phases 0-4, from cache - seconds):
 
 ```bash
-python3 -m src.run_all              # кэш TradingView; --live для свежих данных
+python3 -m src.run_all              # TradingView cache; --live for fresh data
 ```
 
-Быстрые научные регрессионные тесты (знак фазы, SWT Парсеваль и iswt):
+Fast scientific regression tests (phase sign, SWT Parseval and iswt):
 
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-## Статус
+## Status
 
-Сейчас готово:
+Done so far:
 
-- Phase 0: загрузка данных, предобработка и sanity-статистика.
-- Phase 1: бенчмарк - rolling-корреляция (окна 30/90/250), двухшаговый
-  DCC(1,1)-GARCH (Engle 2002), средняя попарная корреляция портфеля и сводка
-  по эпизодам (`src/benchmark.py`, `notebooks/01_benchmark.ipynb`,
+- Phase 0: data loading, preprocessing and sanity statistics.
+- Phase 1: benchmark - rolling correlation (30/90/250 windows), two-step
+  DCC(1,1)-GARCH (Engle 2002), average pairwise portfolio correlation and a
+  summary by episode (`src/benchmark.py`, `notebooks/01_benchmark.ipynb`,
   `results/phase1_corr_by_episode.csv`, `figures/01_*.png`).
-- Phase 2 (ядро): вейвлет-когерентность Морле (ω₀=6) с конусом влияния и
-  Монте-Карло значимостью против AR(1)-суррогатов (500 пар; поточечный
-  95%-контур), карты для BTC↔ETH/SOL/NASDAQ/GOLD с фазовыми стрелками,
-  сводки значимой связанности по парам и по эпизодам
+- Phase 2 (core): Morlet wavelet coherence (ω₀=6) with cone of influence and
+  Monte Carlo significance against AR(1) surrogates (500 pairs; pointwise
+  95% contour), maps for BTC↔ETH/SOL/NASDAQ/GOLD with phase arrows,
+  summaries of significant connectedness by pair and by episode
   (`src/wavelet.py`, `src/plots.py`, `src/run_phase2.py`,
   `notebooks/02_wavelet_core.ipynb`, `figures/02_wtc_*.png`,
   `results/phase2_sig_share.csv`, `results/phase2_episode_sig_share.csv`).
-  Кэш расчётов - `data/processed/wavelet/`.
-- Phase 3: lead-lag через фазы - круговая агрегация фаз в значимых зонах по
-  полосам (2-8д / 8-32д / 32-128д), перевод в дни опережения; конвенция знака
-  проверена юнит-тестом на синтетике с известным лагом (+45° → +4.3д при
-  истинных +4д). Сюжеты: BTC↔альты (синфазно, лаги - доли дня), BTC↔NASDAQ
-  (общий макро-драйвер, устойчивого лидера нет), USDC→DAI в депеге
+  Computation cache - `data/processed/wavelet/`.
+- Phase 3: lead-lag via phases - circular aggregation of phases in significant
+  zones by band (2-8d / 8-32d / 32-128d), converted to lead days; the sign
+  convention is verified by a unit test on synthetic data with a known lag
+  (+45° → +4.3d for a true +4d). Storylines: BTC↔alts (in-phase, lags are
+  fractions of a day), BTC↔NASDAQ (common macro driver, no persistent leader),
+  USDC→DAI during the depeg
   (`notebooks/03_phase_leadlag.ipynb`, `figures/03_wtc_USDC_DAI.png`).
-- Phase 4 (мост в риск): масштабный VaR/ES через SWT-декомпозицию (db4, 6
-  уровней; Парсеваль = 1.000, обратимость iswt проверена), стресс-матрица
-  корреляций по эпизодам vs спокойные окна, гибрид «спокойные волы ×
-  стресс-корреляции», ранний индикатор связанности
+- Phase 4 (bridge to risk): scale-dependent VaR/ES via SWT decomposition (db4,
+  6 levels; Parseval = 1.000, iswt invertibility verified), a stress
+  correlation matrix by episode vs calm windows, a "calm vols ×
+  stress correlations" hybrid, an early connectedness indicator
   (`src/risk.py`, `notebooks/04_risk_bridge.ipynb`,
   `results/var_es_table.csv`, `results/phase4_scale_var.csv`,
   `results/phase4_indicator_check.csv`, `figures/04_*.png`).
-- TradingView-коллектор на `@mathieuc/tradingview`.
-- Поиск тикеров, snapshot теханализа TradingView, исторические OHLCV,
-  realtime JSONL-поток, мониторинг спредов, alert hooks, экспорт индикаторов,
-  fake/real replay, private indicators и drawings.
-- Synthetic fallback для офлайн-разработки.
+- TradingView collector on `@mathieuc/tradingview`.
+- Ticker search, TradingView technical-analysis snapshot, historical OHLCV,
+  realtime JSONL stream, spread monitoring, alert hooks, indicator export,
+  fake/real replay, private indicators and drawings.
+- Synthetic fallback for offline development.
 
-## Ключевые результаты
+## Key results
 
-**Phase 2 - градиент связанности** (доля значимых ячеек внутри COI):
+**Phase 2 - connectedness gradient** (share of significant cells inside the COI):
 BTC-ETH **83%** > BTC-SOL **60%** > BTC-NASDAQ **14%** > BTC-GOLD **7%**;
-в стресс-эпизодах внутри крипты доля уходит к ~100% на всех горизонтах
-(в FTX-окно у BTC-ETH - 1.00) - формальное подтверждение, что диверсификация
-испаряется в кризис. Для сопоставимости с macro-парами эти headline-оценки,
-включая BTC-ETH, используют единый календарь традиционных торговых дней;
-крипто-only анализ на полном календаре 24/7 начинается с
+in stress episodes within crypto the share moves toward ~100% across all
+horizons (in the FTX window BTC-ETH is 1.00) - a formal confirmation that
+diversification evaporates in a crisis. For comparability with macro pairs these
+headline estimates, including BTC-ETH, use a single calendar of traditional
+trading days; the crypto-only analysis on the full 24/7 calendar starts with
 `python3 -m src.run_phase0 --mode crypto`.
 
-**Phase 4 - цена испарившейся диверсификации** (дневной VaR95 портфеля
-BTC 35 / ETH 25 / SOL 15 / BNB 15 / XRP 10):
+**Phase 4 - the price of evaporated diversification** (daily VaR95 of a
+BTC 35 / ETH 25 / SOL 15 / BNB 15 / XRP 10 portfolio):
 
-| Режим | vol/день | VaR95 | ES95 |
+| Regime | vol/day | VaR95 | ES95 |
 |---|---|---|---|
-| Спокойный | 4.2% | 6.9% | 8.7% |
-| Гибрид: спокойные волы × стресс-корреляции | 4.9% | **8.0%** | 10.1% |
-| Стресс (волы + корреляции) | 7.8% | 12.8% | 16.0% |
+| Calm | 4.2% | 6.9% | 8.7% |
+| Hybrid: calm vols × stress correlations | 4.9% | **8.0%** | 10.1% |
+| Stress (vols + correlations) | 7.8% | 12.8% | 16.0% |
 
-Средняя попарная корреляция 0.59 → 0.89; чистый эффект корреляций - **+16% к
-VaR при неизменных волатильностях**. 53% дисперсии портфеля живёт в полосе 2-4
-дня. Эмпирические квантили в стрессе тяжелее нормальных (empVaR95 18.1% против
-12.8%) - нормальное приближение в кризис занижает риск. Ранний индикатор
-(средняя когерентность 8-32д, одна заранее заданная конфигурация):
-P(просадка | сигнал) = 26% против базовых 11%, lift 2.36.
+Average pairwise correlation 0.59 → 0.89; the pure correlation effect is
+**+16% to VaR at unchanged volatilities**. 53% of the portfolio's variance lives
+in the 2-4 day band. Empirical quantiles under stress are heavier than normal
+(empVaR95 18.1% vs 12.8%) - the normal approximation understates risk in a
+crisis. Early indicator (average coherence 8-32d, a single pre-specified
+configuration): P(drawdown | signal) = 26% vs a base rate of 11%, lift 2.36.
 
-**Стретч - полная матрица когерентности портфеля** (`src/coherence_matrix.py`,
-`figures/05_coherence_matrix.png`): средняя R² внутри COI для всех 55 пар,
-спокойствие vs стресс. Крипто-блок 0.53 → 0.68, macro-блок (SP500-NASDAQ)
-стабилен, USDC-DAI вспыхивает только в депеге - network view контагиона.
+**Stretch - full portfolio coherence matrix** (`src/coherence_matrix.py`,
+`figures/05_coherence_matrix.png`): average R² inside the COI for all 55 pairs,
+calm vs stress. Crypto block 0.53 → 0.68, macro block (SP500-NASDAQ) is stable,
+USDC-DAI flares only during the depeg - a network view of contagion.
 
-## Метод (кратко)
+## Method (brief)
 
-Непрерывное вейвлет-преобразование с комплексным Морле (ω₀ = 6):
-`W_x(s,τ)` раскладывает ряд по времени и масштабу. Кросс-вейвлет
-`W_xy = W_x · W_y*`; **когерентность** - локальная корреляция в осях
-время×частота, нормированная в [0, 1]:
+Continuous wavelet transform with a complex Morlet (ω₀ = 6):
+`W_x(s,τ)` decomposes the series across time and scale. Cross-wavelet
+`W_xy = W_x · W_y*`; **coherence** - local correlation in the
+time×frequency plane, normalized to [0, 1]:
 
 ```
 R²(s,τ) = |S(s⁻¹ W_xy)|² / ( S(s⁻¹|W_x|²) · S(s⁻¹|W_y|²) )
 ```
 
-Разность фаз `φ = atan2(Im W_xy, Re W_xy)` даёт lead-lag (φ > 0 ⇒ X опережает Y;
-перевод в дни: `lag = φ/(2π)·период`). Два обязательных элемента:
-**конус влияния** (за краями ряда не интерпретируем) и **Монте-Карло значимость**
-против AR(1)-суррогатов (500 пар, поточечный 95%-контур, пулинг нулевого
-распределения внутри COI). Мост в риск: SWT-декомпозиция портфельной доходности
-по полосам (масштабный VaR/ES) + ковариация по стресс-окнам против спокойных.
+The phase difference `φ = atan2(Im W_xy, Re W_xy)` gives lead-lag (φ > 0 ⇒ X
+leads Y; conversion to days: `lag = φ/(2π)·period`). Two mandatory elements:
+the **cone of influence** (we do not interpret beyond the edges of the series)
+and **Monte Carlo significance** against AR(1) surrogates (500 pairs, pointwise
+95% contour, pooling of the null distribution inside the COI). Bridge to risk:
+SWT decomposition of the portfolio return by band (scale-dependent VaR/ES) +
+covariance over stress windows vs calm ones.
 
-## Методологические оговорки
+## Methodological caveats
 
-- Контур значимости - *поточечный* (per-pixel) тест на уровне 95%; под нулём
-  ложные срабатывания кластеризуются в блобы, поэтому отдельные мелкие острова
-  вне эпизодов не интерпретируем (area-wise коррекция - Maraun & Kurths, 2004 -
-  в списке улучшений). Калибровка проверена: на чистых AR(1)-парах доля
-  значимых ячеек ≈ 5.7% при номинале 5%.
-- Фаза ≠ причинность: lead-lag совместим с общим драйвером разной скорости.
-- Стресс-ковариация оценена на ~60-70 днях для 5 активов - шумно; это цена
-  событийного определения стресса.
-- Из-за позднего листинга SOL портфельные расчёты Phase 4 начинаются с авг-2021
-  (COVID-эпизод в них не входит, в картах Phase 2 - входит).
-- Главный пайплайн использует `mode="trading_days"` для единой временной оси
-  crypto и macro: выходные крипто-бары исключены даже из BTC-ETH. Для отдельного
-  crypto-only исследования пересоберите Phase 0 с `--mode crypto`; такой режим
-  нельзя использовать для выводов о crypto↔macro из-за forward-fill выходных.
-- Параметрические VaR/ES используют нормаль сознательно - таблица сравнивает
-  *режимы корреляций* при фиксированном распределении; эмпирика приведена рядом.
+- The significance contour is a *pointwise* (per-pixel) test at the 95% level;
+  under the null, false positives cluster into blobs, so we do not interpret
+  isolated small islands outside episodes (area-wise correction - Maraun &
+  Kurths, 2004 - is on the improvement list). Calibration checked: on clean
+  AR(1) pairs the share of significant cells is ≈ 5.7% against a nominal 5%.
+- Phase ≠ causality: lead-lag is consistent with a common driver of different
+  speed.
+- The stress covariance is estimated on ~60-70 days for 5 assets - noisy; this
+  is the price of an event-based definition of stress.
+- Because SOL was listed late, the Phase 4 portfolio calculations start from
+  Aug-2021 (the COVID episode is not included in them, but is included in the
+  Phase 2 maps).
+- The main pipeline uses `mode="trading_days"` for a single time axis for crypto
+  and macro: weekend crypto bars are excluded even for BTC-ETH. For a separate
+  crypto-only study, rebuild Phase 0 with `--mode crypto`; that mode cannot be
+  used for conclusions about crypto↔macro due to weekend forward-fill.
+- Parametric VaR/ES deliberately use a normal distribution - the table compares
+  *correlation regimes* at a fixed distribution; the empirical figures are shown
+  alongside.
 
-## Установка
+## Installation
 
 Python:
 
@@ -149,9 +154,9 @@ python3 -m venv .venv
 pip install -r requirements-lock.txt
 ```
 
-Референсное окружение зафиксировано для Python 3.14: прямые зависимости -
-в `requirements.txt` и `environment.yml`, полный transitive lock -
-в `requirements-lock.txt`. После намеренного обновления зависимостей прогоните
+The reference environment is pinned for Python 3.14: direct dependencies are in
+`requirements.txt` and `environment.yml`, the full transitive lock is in
+`requirements-lock.txt`. After a deliberate dependency update, run
 `python3 -m unittest discover -s tests`.
 
 Node.js:
@@ -160,39 +165,39 @@ Node.js:
 npm install
 ```
 
-Опциональная авторизация TradingView:
+Optional TradingView authentication:
 
 ```bash
 install -m 600 .env.example .env
 ```
 
-Заполни `TV_SESSION` и `TV_SIGNATURE` из cookies своего аккаунта TradingView,
-если нужны account-only функции: invite-only/private indicators, real replay,
-private layouts или premium/custom timeframes. Эти cookies эквивалентны паролю:
-не добавляй заполненный `.env` в архивы и отзывай активные сессии TradingView
-после любого возможного раскрытия.
+Fill in `TV_SESSION` and `TV_SIGNATURE` from your own TradingView account
+cookies if you need account-only features: invite-only/private indicators, real
+replay, private layouts or premium/custom timeframes. These cookies are
+equivalent to a password: do not add a filled-in `.env` to archives, and revoke
+active TradingView sessions after any possible disclosure.
 
 ## Phase 0
 
-Свежая выгрузка из TradingView и пересборка доходностей:
+Fresh pull from TradingView and rebuild of returns:
 
 ```bash
 python3 -m src.run_phase0 --live
 ```
 
-Использовать уже скачанный TradingView CSV:
+Use an already downloaded TradingView CSV:
 
 ```bash
 python3 -m src.run_phase0 --source tradingview
 ```
 
-Принудительно синтетические данные:
+Force synthetic data:
 
 ```bash
 python3 -m src.run_phase0 --synthetic
 ```
 
-Артефакты:
+Artifacts:
 
 - `data/raw/tradingview/prices.csv`
 - `data/raw/tradingview/<ALIAS>.csv`
@@ -201,51 +206,51 @@ python3 -m src.run_phase0 --synthetic
 - `data/processed/returns.parquet`
 - `results/phase0_sanity.csv`
 
-По умолчанию `--dropna all` сохраняет полную панель и оставляет `NaN` там, где
-актив ещё не торговался. `--dropna any` нужен только для complete-case
-экспериментов.
+By default `--dropna all` keeps the full panel and leaves `NaN` where an asset
+was not yet trading. `--dropna any` is only needed for complete-case
+experiments.
 
 ## TradingView CLI
 
-Вся исследовательская вселенная:
+The whole research universe:
 
 ```bash
 npm run tv -- history-all --start 2019-01-01
 ```
 
-Один рынок:
+A single market:
 
 ```bash
 npm run tv -- history --symbol BTC --start 2019-01-01 --output data/raw/tradingview/BTC.csv
 ```
 
-Поиск рынков и индикаторов:
+Search for markets and indicators:
 
 ```bash
 npm run tv -- search --market BTCUSDT --type crypto
 npm run tv -- search --indicator RSI
 ```
 
-Агрегатор теханализа TradingView:
+TradingView technical-analysis aggregator:
 
 ```bash
 npm run tv -- ta --symbol BTC
 ```
 
-Realtime-поток:
+Realtime stream:
 
 ```bash
 npm run tv -- live --symbols BTC,ETH --duration 10
 ```
 
-Спреды для арбитражной диагностики:
+Spreads for arbitrage diagnostics:
 
 ```bash
 npm run tv -- spread --symbols BINANCE:BTCUSDT,COINBASE:BTCUSD --duration 10
 ```
 
-Экспорт Pine/built-in индикаторов. Часть индикаторов требует cookies аккаунта,
-потому что TradingView применяет study/subscription limits:
+Export of Pine/built-in indicators. Some indicators require account cookies
+because TradingView applies study/subscription limits:
 
 ```bash
 npm run tv -- indicator --id "STD;RSI" --symbol BTC --range 500
@@ -258,13 +263,13 @@ Fake replay:
 npm run tv -- replay --symbol BTC --timeframe 60 --start 2026-06-01 --count 24
 ```
 
-Real TradingView replay требует cookies аккаунта:
+Real TradingView replay requires account cookies:
 
 ```bash
 npm run tv -- replay --real --symbol BTC --timeframe 60 --start 2026-06-01 --count 24
 ```
 
-Private indicators и drawings требуют cookies аккаунта:
+Private indicators and drawings require account cookies:
 
 ```bash
 npm run tv -- private
@@ -279,7 +284,7 @@ npm run tv -- alert --symbol BTC --above 100000
 
 ## Data Universe
 
-Aliases заданы в `tradingview/config.js` и `src/config.py`:
+Aliases are defined in `tradingview/config.js` and `src/config.py`:
 
 | Alias | TradingView symbol |
 |---|---|
@@ -295,32 +300,32 @@ Aliases заданы в `tradingview/config.js` и `src/config.py`:
 | GOLD | `AMEX:GLD` |
 | DXY | `TVC:DXY` |
 
-## Важное
+## Important
 
-`@mathieuc/tradingview` - неофициальный клиент: он общается с TradingView как
-браузерный клиент через WebSocket. Публичные котировки работают без авторизации,
-но account-only и premium-only возможности всё равно зависят от доступа твоего
-аккаунта и текущих лимитов TradingView.
+`@mathieuc/tradingview` is an unofficial client: it talks to TradingView like a
+browser client over WebSocket. Public quotes work without authentication, but
+account-only and premium-only features still depend on your account's access and
+TradingView's current limits.
 
-## Структура репозитория
+## Repository structure
 
 ```
 src/
-├── config.py            # активы, окна эпизодов, параметры вейвлета и риска
-├── data_loader.py       # TradingView / legacy / synthetic + кэш
-├── preprocess.py        # лог-доходности, календарь 24/7, чистка
+├── config.py            # assets, episode windows, wavelet and risk parameters
+├── data_loader.py       # TradingView / legacy / synthetic + cache
+├── preprocess.py        # log-returns, 24/7 calendar, cleaning
 ├── benchmark.py         # Phase 1: rolling corr, DCC-GARCH
-├── wavelet.py           # Phase 2-3: WTC, MC-значимость, COI, фазы
-├── plots.py             # карты когерентности (Grinsted-стиль)
-├── risk.py              # Phase 4: масштабный VaR, стресс-матрица, индикатор
-├── coherence_matrix.py  # стретч: полная матрица связанности
+├── wavelet.py           # Phase 2-3: WTC, MC significance, COI, phases
+├── plots.py             # coherence maps (Grinsted style)
+├── risk.py              # Phase 4: scale VaR, stress matrix, indicator
+├── coherence_matrix.py  # stretch: full connectedness matrix
 ├── run_phase0.py / run_phase2.py / run_all.py
 notebooks/               # 00_data, 01_benchmark, 02_wavelet_core,
-                         # 03_phase_leadlag, 04_risk_bridge (все исполнены)
+                         # 03_phase_leadlag, 04_risk_bridge (all executed)
 figures/  results/  data/{raw,processed}/  tradingview/
 ```
 
-## Ссылки
+## References
 
 - Grinsted, A., Moore, J. C., Jevrejeva, S. (2004). *Application of the cross
   wavelet transform and wavelet coherence to geophysical time series.*
@@ -331,17 +336,17 @@ figures/  results/  data/{raw,processed}/  tradingview/
 - Maraun, D., Kurths, J. (2004). *Cross wavelet analysis: significance testing
   and pitfalls.* Nonlinear Processes in Geophysics 11, 505-514.
 
-## Оговорка
+## Disclaimer
 
-Это исследовательский код, написанный для себя. Ничего из репозитория не
-является инвестиционной рекомендацией. Цифры в README получены на исторических
-данных конкретного окна и зависят от выбора эпизодов, окон и параметров
-вейвлета; воспроизводимость обеспечена, но за пределы выборки не
-экстраполируется.
+This is research code written for myself. Nothing in the repository constitutes
+investment advice. The numbers in the README are obtained on historical data
+from a specific window and depend on the choice of episodes, windows and wavelet
+parameters; reproducibility is guaranteed, but nothing extrapolates beyond the
+sample.
 
-## Как ссылаться
+## How to cite
 
-Если код или результаты пригодились:
+If the code or results were useful:
 
 ```bibtex
 @misc{povarov2026wavelet,
@@ -352,6 +357,6 @@ figures/  results/  data/{raw,processed}/  tradingview/
 }
 ```
 
-## Лицензия
+## License
 
-MIT, см. [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
