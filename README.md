@@ -353,7 +353,7 @@ If the code or results were useful:
   author = {Povarov, Fedor},
   title  = {Wavelet Coherence Crypto Risk},
   year   = {2026},
-  url    = {https://github.com/povarovf-star/wavelet-coherence-crypto-risk}
+  url    = {https://github.com/povarovf-star/wavelet-crypto-risk}
 }
 ```
 
